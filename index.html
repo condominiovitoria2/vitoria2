@@ -410,20 +410,73 @@ const P=$("painel");
 function renderPainel(){
   if(!RI){P.innerHTML=`<div class="pn-login card"><h2>Administrador</h2><p class="lead">A manutenção funciona no site publicado no GitHub Pages (endereço terminado em <b>github.io</b>). Se o site estiver num domínio próprio, preencha GITHUB_DONO e GITHUB_REPO no início do script.</p></div>`;return}
   if(!admin){
-    P.innerHTML=`<form class="pn-login card" id="login"><h2>Administrador</h2><p class="lead" style="margin-bottom:18px">Área restrita ao síndico e à administração.</p>
-    <label class="fld"><span>Chave de acesso</span><input id="lg-chave" type="password" autocomplete="current-password" required value="${esc(token)}"><small>Funciona como a senha do administrador.</small></label>
-    <label style="display:flex;gap:10px;align-items:center;margin-bottom:12px;min-height:44px"><input type="checkbox" id="lg-lembrar" ${token?"checked":""} style="width:20px;height:20px"> Lembrar neste aparelho</label>
+    const setup=modo==="config";
+    P.innerHTML=setup?`<form class="pn-login card" id="cfg"><h2>Configurar acesso</h2><p class="lead" style="margin-bottom:18px">Feito uma única vez por quem criou o site. Depois disso, o síndico entra só com usuário e senha.</p>
+    <label class="fld"><span>Chave do GitHub *</span><input id="cf-chave" type="password" autocomplete="off" required><small>A chave que começa com github_pat_ (veja como criar abaixo).</small></label>
+    <label class="fld"><span>Usuário *</span><input id="cf-user" autocomplete="username" required placeholder="ex.: sindico"></label>
+    <label class="fld"><span>Senha *</span><input id="cf-senha" type="password" autocomplete="new-password" required minlength="8"><small>Mínimo de 8 caracteres. Misture letras e números.</small></label>
+    <label class="fld"><span>Confirmar senha *</span><input id="cf-senha2" type="password" autocomplete="new-password" required></label>
+    <p class="msg" id="cf-msg" role="status"></p>
+    <div class="acts"><button class="btn main" id="cf-btn">Salvar e entrar</button><button class="btn" type="button" id="cf-voltar">Voltar</button></div>
+    <details style="margin-top:18px;color:var(--mut);font-size:15px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center">Como criar a chave do GitHub</summary>
+    <ol style="padding-left:20px;margin:6px 0 0;display:grid;gap:6px"><li>No GitHub, abra <b>github.com/settings/personal-access-tokens/new</b>.</li><li>Em <b>Resource owner</b>, escolha <b>${esc(RI.dono)}</b>; em <b>Repository access</b>, só o repositório <b>${esc(RI.repo)}</b>.</li><li>Em <b>Permissions → Contents</b>, escolha <b>Read and write</b> e clique em <b>Generate token</b>.</li><li>Copie a chave e cole no campo acima.</li></ol></details></form>`
+    :`<form class="pn-login card" id="login"><h2>Administrador</h2><p class="lead" style="margin-bottom:18px">Área restrita ao síndico e à administração.</p>
+    <label class="fld"><span>Usuário</span><input id="lg-user" autocomplete="username" required autocapitalize="none"></label>
+    <label class="fld"><span>Senha</span><input id="lg-senha" type="password" autocomplete="current-password" required></label>
+    <label style="display:flex;gap:10px;align-items:center;margin-bottom:12px;min-height:44px"><input type="checkbox" id="lg-lembrar" style="width:20px;height:20px"> Manter conectado neste aparelho</label>
     <p class="msg" id="lg-msg" role="status"></p>
     <div class="acts"><button class="btn main" id="lg-btn">Entrar</button></div>
-    <details style="margin-top:18px;color:var(--mut);font-size:15px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center">Como conseguir a chave de acesso</summary>
-    <ol style="padding-left:20px;margin:6px 0 0;display:grid;gap:6px"><li>Quem criou o site entra no GitHub e abre <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>.</li><li>Em <b>Resource owner</b>, escolhe a organização do site; em <b>Repository access</b>, só o repositório <b>${esc(RI.repo)}</b>.</li><li>Em <b>Permissions → Contents</b>, escolhe <b>Read and write</b> e gera a chave.</li><li>Copia a chave e entrega ao síndico, que cola aqui.</li></ol></details></form>`;
-    $("login").addEventListener("submit",async ev=>{ev.preventDefault();const m=$("lg-msg"),b=$("lg-btn");b.disabled=true;m.className="msg";m.textContent="Conferindo…";
-      token=$("lg-chave").value.trim();
-      try{const r=await gh("");if(!r.permissions||!r.permissions.push)throw Object.assign(new Error(),{status:403});
-        await lerDoGithub();admin=true;
+    <p style="margin:18px 0 0;font-size:15px"><a href="#admin" id="lg-cfg">Primeira configuração do acesso</a></p></form>`;
+    if(setup){
+      $("cf-voltar").onclick=()=>{modo="";renderPainel()};
+      $("cfg").addEventListener("submit",async ev=>{ev.preventDefault();const m=$("cf-msg"),b=$("cf-btn");
+        const u=$("cf-user").value.trim().toLowerCase(),s1=$("cf-senha").value,s2=$("cf-senha2").value;
+        if(s1!==s2){m.className="msg err";m.textContent="As senhas não conferem.";return}
+        b.disabled=true;m.className="msg";m.textContent="Conferindo a chave…";token=$("cf-chave").value.trim();
+        try{const r=await gh("");if(!r.permissions||!r.permissions.push)throw Object.assign(new Error(),{status:403});
+          await lerAcesso();ACESSO.usuarios=ACESSO.usuarios.filter(x=>x.usuario!==u);ACESSO.usuarios.push({usuario:u,...await cifra(token,s1)});
+          m.textContent="Salvando…";await gravarAcesso("configura acesso de "+u);await lerDoGithub();admin=true;modo="";
+          aviso("Acesso configurado. Daqui em diante, entre com usuário e senha.");renderSite();renderPainel()}
+        catch(e){m.className="msg err";m.textContent=e.status===401||e.status===403||e.status===404?"Chave inválida ou sem permissão de gravação neste site.":"Não foi possível salvar. Verifique a internet.";b.disabled=false}});
+      return;
+    }
+    $("lg-cfg").onclick=ev=>{ev.preventDefault();modo="config";renderPainel()};
+    $("login").addEventListener("submit",async ev=>{ev.preventDefault();const m=$("lg-msg"),b=$("lg-btn");b.disabled=true;m.className="msg";m.textContent="Entrando…";
+      const u=$("lg-user").value.trim().toLowerCase(),s=$("lg-senha").value;
+      try{
+        let ac=null;try{const r=await fetch(ARQUIVO_ACESSO+"?v="+Date.now(),{cache:"no-store"});if(r.ok)ac=await r.json()}catch(_){}
+        const reg=ac&&Array.isArray(ac.usuarios)&&ac.usuarios.find(x=>x.usuario===u);
+        if(!ac){m.className="msg err";m.textContent="O acesso ainda não foi configurado. Use o link “Primeira configuração do acesso”.";b.disabled=false;return}
+        if(!reg)throw Object.assign(new Error(),{senha:true});
+        try{token=await decifra(reg,s)}catch(_){throw Object.assign(new Error(),{senha:true})}
+        const r=await gh("");if(!r.permissions||!r.permissions.push)throw Object.assign(new Error(),{status:403});
+        await Promise.all([lerDoGithub(),lerAcesso()]);admin=true;
         try{$("lg-lembrar").checked?localStorage.setItem("v2_chave",token):localStorage.removeItem("v2_chave")}catch(e){}
         renderSite();renderPainel()}
-      catch(e){m.className="msg err";m.textContent=e.status===401||e.status===403||e.status===404?"Chave inválida ou sem permissão para este site.":"Não foi possível conectar. Verifique a internet.";b.disabled=false}});
+      catch(e){m.className="msg err";m.textContent=e.senha?"Usuário ou senha incorretos.":e.status===401||e.status===403?"A chave guardada para este usuário venceu ou foi revogada. Peça a quem criou o site para refazer a primeira configuração.":"Não foi possível conectar. Verifique a internet.";b.disabled=false}});
+    return;
+  }
+  if(aba==="usuarios"){
+    const l=[...ACESSO.usuarios].sort((a,b)=>a.usuario.localeCompare(b.usuario));
+    renderTopo(`<div class="pn-head"><p class="lead" style="margin:0">Quem pode entrar nesta aba. Para trocar a senha de alguém, inclua de novo o mesmo usuário.</p><button class="btn main" id="u-novo">+ Incluir usuário</button></div>
+    <div class="pn-list">${l.length?l.map(x=>`<div class="row"><div><b>${esc(x.usuario)}</b></div><div class="acts"><button class="btn danger" data-udel="${esc(x.usuario)}">Excluir</button></div></div>`).join(""):'<div class="empty">Nenhum usuário.</div>'}</div>`);
+    $("u-novo").onclick=()=>{
+      DF.innerHTML=`<h3>Incluir usuário</h3><label class="fld"><span>Usuário *</span><input name="u" required autocapitalize="none"></label><label class="fld"><span>Senha *</span><input name="s1" type="password" required minlength="8" autocomplete="new-password"><small>Mínimo de 8 caracteres.</small></label><label class="fld"><span>Confirmar senha *</span><input name="s2" type="password" required autocomplete="new-password"></label><p class="msg" id="d-msg" role="status"></p><div class="acts"><button class="btn" type="button" id="d-cancel">Cancelar</button><button class="btn main" type="submit" id="d-ok">Salvar</button></div>`;
+      $("d-cancel").onclick=()=>dlg.close();
+      DF.onsubmit=async ev=>{ev.preventDefault();if(!DF.reportValidity())return;const m=$("d-msg"),b=$("d-ok"),u=DF.elements.u.value.trim().toLowerCase();
+        if(DF.elements.s1.value!==DF.elements.s2.value){m.className="msg err";m.textContent="As senhas não conferem.";return}
+        b.disabled=true;m.className="msg";m.textContent="Salvando…";const antes=clone(ACESSO);
+        try{ACESSO.usuarios=ACESSO.usuarios.filter(x=>x.usuario!==u);ACESSO.usuarios.push({usuario:u,...await cifra(token,DF.elements.s1.value)});await gravarAcesso("inclui usuário "+u);dlg.close();aviso("Usuário salvo.");renderPainel()}
+        catch(e){ACESSO=antes;m.className="msg err";m.textContent="Não foi possível salvar. Tente de novo.";b.disabled=false}};
+      dlg.showModal()};
+    P.querySelectorAll("[data-udel]").forEach(bt=>bt.onclick=()=>{const u=bt.dataset.udel;
+      if(ACESSO.usuarios.length<2){aviso("Mantenha pelo menos um usuário.",true);return}
+      DF.innerHTML=`<h3>Excluir usuário?</h3><p><b>${esc(u)}</b> não conseguirá mais entrar.</p><p class="msg" id="d-msg"></p><div class="acts"><button class="btn" type="button" id="d-cancel">Cancelar</button><button class="btn danger" type="submit" id="d-ok">Excluir</button></div>`;
+      $("d-cancel").onclick=()=>dlg.close();
+      DF.onsubmit=async ev=>{ev.preventDefault();const antes=clone(ACESSO);$("d-ok").disabled=true;
+        try{ACESSO.usuarios=ACESSO.usuarios.filter(x=>x.usuario!==u);await gravarAcesso("exclui usuário "+u);dlg.close();aviso("Usuário excluído.");renderPainel()}
+        catch(e){ACESSO=antes;$("d-msg").className="msg err";$("d-msg").textContent="Não foi possível excluir.";$("d-ok").disabled=false}};
+      dlg.showModal()});
     return;
   }
   const S=SCHEMA[aba];let corpo="";
@@ -435,16 +488,31 @@ function renderPainel(){
     corpo=`<div class="pn-head"><p class="lead" style="margin:0">${l.length} ${l.length===1?S.item:S.plural}</p><button class="btn main" data-novo>+ Incluir ${esc(S.item)}</button></div>
     <div class="pn-list">${l.length?l.map(e=>`<div class="row"><div><b>${esc(S.titulo(e)||"(sem nome)")}</b><small>${esc(S.sub(e))}</small></div><div class="acts"><button class="btn" data-edit="${esc(e.id)}">Alterar</button><button class="btn danger" data-del="${esc(e.id)}">Excluir</button></div></div>`).join(""):'<div class="empty">Nada cadastrado ainda.</div>'}</div>`;
   }
-  P.innerHTML=`<div class="pn-top"><div><h2>Administrador</h2><p class="lead" style="margin:4px 0 0">Inclua, altere ou exclua o conteúdo do site.${sha?"":" A primeira gravação cria o arquivo de dados no repositório."}</p></div><div class="acts"><a class="btn" href="#inicio">Ver o site</a><button class="btn" id="sair">Sair</button></div></div>
-  <div class="pn-tabs">${Object.entries(SCHEMA).map(([k,s])=>`<button type="button" data-aba="${k}" aria-pressed="${k===aba}">${esc(s.rotulo)}</button>`).join("")}</div>${corpo}`;
-  $("sair").onclick=()=>{admin=false;token="";try{localStorage.removeItem("v2_chave")}catch(e){}renderPainel()};
-  P.querySelectorAll("[data-aba]").forEach(b=>b.onclick=()=>{aba=b.dataset.aba;renderPainel()});
+  renderTopo(corpo);
   if($("f-unico"))$("f-unico").addEventListener("submit",async ev=>{ev.preventDefault();const o=lerForm(ev.target,S);if(!o)return;
     if(await aplicar(()=>Object.assign(D.condominio,o),"altera dados do condomínio",$("u-msg"),$("u-btn"))){$("u-btn").disabled=false;$("u-msg").className="msg ok";$("u-msg").textContent="Dados salvos."}});
   P.querySelector("[data-novo]")?.addEventListener("click",()=>abrirForm(null));
   P.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>abrirForm(D[aba].find(e=>e.id===b.dataset.edit)));
   P.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>confirmarExcluir(D[aba].find(e=>e.id===b.dataset.del)));
 }
+function renderTopo(corpo){
+  const abas=[...Object.entries(SCHEMA).map(([k,s])=>[k,s.rotulo]),["usuarios","Usuários"]];
+  P.innerHTML=`<div class="pn-top"><div><h2>Administrador</h2><p class="lead" style="margin:4px 0 0">Inclua, altere ou exclua o conteúdo do site.${sha?"":" A primeira gravação cria o arquivo de dados no repositório."}</p></div><div class="acts"><a class="btn" href="#inicio">Ver o site</a><button class="btn" id="sair">Sair</button></div></div>
+  <div class="pn-tabs">${abas.map(([k,r])=>`<button type="button" data-aba="${k}" aria-pressed="${k===aba}">${esc(r)}</button>`).join("")}</div>${corpo}`;
+  $("sair").onclick=()=>{admin=false;token="";try{localStorage.removeItem("v2_chave")}catch(e){}renderPainel()};
+  P.querySelectorAll("[data-aba]").forEach(b=>b.onclick=()=>{aba=b.dataset.aba;renderPainel()});
+}
+/* ---- acesso com usuário e senha: a chave do GitHub fica guardada cifrada (AES-GCM) no arquivo acesso.json ---- */
+const ARQUIVO_ACESSO="acesso.json";
+let ACESSO={usuarios:[]},shaAcesso=null,modo="";
+const enc=new TextEncoder();
+const bytes64=u=>{let x="";u.forEach(c=>x+=String.fromCharCode(c));return btoa(x)};
+const de64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function chaveDe(senha,salt){const k=await crypto.subtle.importKey("raw",enc.encode(senha),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},k,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
+async function cifra(txt,senha){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const c=await crypto.subtle.encrypt({name:"AES-GCM",iv},await chaveDe(senha,salt),enc.encode(txt));return{salt:bytes64(salt),iv:bytes64(iv),dados:bytes64(new Uint8Array(c))}}
+async function decifra(r,senha){const p=await crypto.subtle.decrypt({name:"AES-GCM",iv:de64(r.iv)},await chaveDe(senha,de64(r.salt)),de64(r.dados));return new TextDecoder().decode(p)}
+async function lerAcesso(){try{const f=await gh(`/contents/${ARQUIVO_ACESSO}`);shaAcesso=f.sha;const j=JSON.parse(unb64(f.content));ACESSO={usuarios:Array.isArray(j.usuarios)?j.usuarios:[]}}catch(e){if(e.status===404){shaAcesso=null;ACESSO={usuarios:[]};return}throw e}}
+async function gravarAcesso(msg){const body={message:"Administrador: "+msg,content:b64(JSON.stringify(ACESSO,null,1))};if(shaAcesso)body.sha=shaAcesso;const r=await gh(`/contents/${ARQUIVO_ACESSO}`,{method:"PUT",body:JSON.stringify(body)});shaAcesso=r.content.sha}
 function campo([k,lbl,tipo="text",obr,dica],val){
   const v=esc(val??""),req=obr?" required":"",id="c-"+k;let inp;
   if(tipo==="textarea")inp=`<textarea id="${id}" name="${k}"${req}>${v}</textarea>`;
@@ -496,7 +564,7 @@ renderSite();route();
 /* carrega os dados publicados (dados.json); sem o arquivo, ficam os dados iniciais */
 fetch(ARQUIVO_DADOS+"?v="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>{if(j&&!admin){D=normaliza(j);renderSite()}}).catch(()=>{});
 /* entra sozinho se a chave foi lembrada neste aparelho */
-if(token&&RI){gh("").then(async r=>{if(r.permissions&&r.permissions.push){await lerDoGithub();admin=true;renderSite();if(location.hash==="#admin")renderPainel()}}).catch(()=>{})}
+if(token&&RI){gh("").then(async r=>{if(r.permissions&&r.permissions.push){await Promise.all([lerDoGithub(),lerAcesso()]);admin=true;renderSite();if(location.hash==="#admin")renderPainel()}}).catch(()=>{})}
 }
 </script>
 </body>
