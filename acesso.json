@@ -1,0 +1,10 @@
+{
+ "usuarios": [
+  {
+   "usuario": "admin",
+   "salt": "+3sRSV5yQbXGdcXSoJnIMw==",
+   "iv": "wR+ihgbXlUH/urMi",
+   "dados": "AaQWplaRlCzIo/8SeA8JwUW+uGAFbq31Te/vllVGuNBxMqajnYB48VlbddTAUtIZyBGYB/2/JunE6Z/ZfSXF0znAGTyjCy8OFf3tp3viufiO+bU8q5YTq/X5wdjVSxg4jJqNFO3sdVBtvSB6SQ=="
+  }
+ ]
+}
