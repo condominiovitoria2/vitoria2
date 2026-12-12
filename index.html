@@ -575,6 +575,11 @@ async function apagarArquivo(path){
   if(!/^imagens\//.test(String(path)))return;
   try{const f=await gh(`/contents/${path}`);await gh(`/contents/${path}`,{method:"DELETE",body:JSON.stringify({message:"Administrador: remove imagem",sha:f.sha})})}catch(_){}
 }
+/* se a imagem ainda não foi publicada pelo GitHub Pages, carrega direto do repositório */
+document.addEventListener("error",ev=>{const im=ev.target;if(!(im instanceof HTMLImageElement)||im.dataset.tentou||!RI)return;
+  const src=im.getAttribute("src")||"";if(!/^imagens\//.test(src))return;im.dataset.tentou="1";
+  im.src=`https://raw.githubusercontent.com/${RI.dono}/${RI.repo}/main/${src}?v=${Date.now()}`;
+  const z=im.closest("[data-zoom]");if(z)z.dataset.zoom=im.src},true);
 /* ampliar imagem das notícias */
 const zoomDlg=document.createElement("dialog");zoomDlg.className="zoom";document.body.appendChild(zoomDlg);
 $("news").addEventListener("click",ev=>{const b=ev.target.closest("[data-zoom]");if(!b)return;
